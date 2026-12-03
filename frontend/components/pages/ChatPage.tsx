@@ -55,7 +55,7 @@ export function ChatPage() {
         setFollowUp(draft.followUp);
         setCacheNotice(draft.interrupted
           ? 'Conversation restored. The previous request may have been interrupted; resend it if needed.'
-          : 'Conversation restored. I will refresh the cart when it is needed again.');
+          : 'Conversation restored. I’ll use the saved cart. Ask me to refresh it after making changes in CruzBuy.');
       }
       restored.current = sessionKey;
       setIsRestoring(false);
@@ -93,8 +93,7 @@ export function ChatPage() {
         // The server can request only this allowlisted, read-only browser tool.
         if (result.tool_request.name !== 'read_cart') throw new Error('Unsupported assistant tool.');
         setIsReadingCart(true);
-        setCartContext(null);
-        setFollowUp(null);
+        setCartContext(previous => previous ? {...previous, cart: {...previous.cart, reviewed: false}} : null);
         const snapshot = await captureCart();
         if (currentSession.current.generation !== requestSession) return;
         const next = attachCart(snapshot, result.chat_context ?? cartContext);

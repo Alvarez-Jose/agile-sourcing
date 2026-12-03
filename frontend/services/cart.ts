@@ -58,7 +58,11 @@ export function readCruzBuyCart(): CartSnapshot {
 
 export async function captureCart(): Promise<CartSnapshot> {
   const [tab] = await browser.tabs.query({active: true, currentWindow: true});
-  if (!tab?.id) throw new Error('Open the extension popup while viewing the CruzBuy cart.');
+  const url = tab?.url ? new URL(tab.url) : null;
+  if (!tab?.id || url?.origin !== 'https://solutions.sciquest.com' ||
+      !/^\/apps\/Router\/SimpleCart\/?$/i.test(url.pathname)) {
+    throw new Error('To read the live cart, open the CruzBuy Simple Cart and use the extension popup on that tab.');
+  }
   const results = await browser.scripting.executeScript({target: {tabId: tab.id}, func: readCruzBuyCart});
   if (!results[0]?.result) throw new Error('Could not read the cart. Reload the extension and try from its popup on the cart page.');
   return results[0].result as CartSnapshot;

@@ -192,9 +192,13 @@ test('removing cart resets its context and rejects a stale answer',async()=>{
   assert.equal(f.values[6],null);assert.equal(f.values[1].length,0);
 });
 
-test('a failed read clears old cart context and reports how to retry',async()=>{
+test('a failed refresh keeps saved funding and reports how to retry',async()=>{
   const f=toolFixture({capture:async()=>{throw Error('Open the CruzBuy Simple Cart');}});f.render();f.values[6]=chatHelpers().attachCart(snapshot());
-  await send(f,'Refresh my cart');assert.equal(f.values[6],null);assert.match(f.values[5],/Open the CruzBuy/);
+  f.values[6].suppliers[0].funding='federal_grant';
+  await send(f,'Refresh my cart');
+  assert.equal(f.values[6].cart.reviewed,false);
+  assert.equal(f.values[6].suppliers[0].funding,'federal_grant');
+  assert.match(f.values[5],/Open the CruzBuy/);
 });
 
 test('only read_cart is an allowed browser tool',async()=>{
@@ -214,11 +218,18 @@ test('refresh preserves funding only when the captured cart is unchanged',()=>{
   const changed=attachCart(snapshot(true),old);assert.equal(changed.independent_purchases,false);assert.ok(changed.suppliers.every(s=>s.funding==='unknown'));
 });
 
-test('reopening restores messages and automatically refreshes a stale cart on demand',async()=>{
+test('reopening keeps the saved cart and funding available for paperwork follow-ups',async()=>{
   const context=chatHelpers().attachCart(snapshot());context.cart.reviewed=false;
-  const f=toolFixture({draft:{messages:[{sender:'user',text:'Earlier question'},{sender:'bot',text:'Earlier answer',sources:[]}],input:'',context,followUp:null,interrupted:false}});
-  f.render();const sending=send(f,'What forms for my cart?');f.resolveCart(snapshot());await sending;
-  assert.equal(f.values[1][0].text,'Earlier question');assert.equal(f.values[6].cart.reviewed,true);assert.equal(f.captureCount(),1);
+  context.suppliers[0].funding='federal_grant';
+  const f=chatFixture({
+    draft:{messages:[{sender:'user',text:'Earlier question'},{sender:'bot',text:'Earlier answer',sources:[]}],input:'',context,followUp:null,interrupted:false},
+    ask:async(_question,purchase)=>({answer:'Based on the saved cart',sources:[],chat_context:purchase}),
+  });
+  f.render();await send(f,'What paperwork do I need to fill out?');
+  assert.equal(f.values[1][0].text,'Earlier question');
+  assert.equal(f.calls[0][1].suppliers[0].funding,'federal_grant');
+  assert.equal(f.values[6].cart.reviewed,false);
+  assert.equal(f.captureCount(),0);
 });
 
 test('restored interrupted requests are offered for retry, not stuck sending',()=>{

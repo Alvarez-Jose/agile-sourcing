@@ -156,15 +156,17 @@ def purchase_summary(results):
         if status is True:
             decision = 'The known amount reaches the SSPR threshold; prepare the SSPR form.'
         elif status is False:
-            decision = 'This is below the SSPR threshold for the confirmed estimates.'
+            decision = 'You are below the SSPR threshold for this estimate. Confirm any other paperwork with your department before submitting.'
         else:
-            decision = 'SSPR guidance is provisional: the known amount is below the threshold, but missing charges could change that.'
+            remaining = Decimal(result['threshold']) - Decimal(amount)
+            decision = (f'Confirm the remaining charges. If they add ${remaining:,.2f} or more in assessable costs, prepare the SSPR form. '
+                        'Below that amount, the estimate stays under the SSPR threshold. This check is provisional until those charges are confirmed.')
         # The original detail retains the exact basis, thresholds, and sources.
         missing = ', '.join(result.get('missing_charges', []))
         basis = 'before tax' if result.get('funding') == 'non_federal' else 'including known tax'
         lines.append(f"{result['supplier']}: known purchase amount ${Decimal(amount):,.2f} ({basis}). {decision}" +
                      (f' Still unknown: {missing}. The calculation uses only confirmed amounts.' if missing else ''))
-    return '\n\n'.join(lines) + '\n\nThis checks SSPR only, not every possible form or purchase approval. Expand the full answer for the calculation, conditions and sources.'
+    return '\n\n'.join(lines) + '\n\nThis checks SSPR only, not every possible form or purchase approval. Say “Compare funding options” to see how the SSPR check changes by funding type. Expand the full answer for the calculation and sources.'
 
 
 def prepare_response(result):
@@ -173,9 +175,14 @@ def prepare_response(result):
     if not result.get('tool_request') and not result.get('follow_up') and result.get('intent') != 'conversation':
         if result.get('purchase_results'):
             result['summary'] = purchase_summary(result['purchase_results'])
-        elif len(answer) > 1000 and not result.get('refused'):
+        elif len(answer) > 1000 and not result.get('refused') and result.get('intent') != 'cart_funding_options':
             short, called = rewrite_answer(answer, 'summary')
             if short != answer:
                 result['summary'] = short
             result['llm_called'] = bool(result.get('llm_called') or called)
+    context = result.get('chat_context') or {}
+    if (result.get('intent') in ('cart_sspr', 'cart_rules', 'cart_funding_options')
+            and not context.get('cart', {}).get('reviewed', True)):
+        field = 'summary' if result.get('summary') else 'answer'
+        result[field] = 'Using the saved cart. Say “Refresh my cart” after editing it in CruzBuy.\n\n' + result[field]
     return result

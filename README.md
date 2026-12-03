@@ -158,6 +158,11 @@ review. Paperwork guidance checks the
 reviewed SSPR form, not every possible form or purchasing exception. Other policy
 explanations use the existing RAG pipeline.
 
+The chat can answer paperwork follow-ups from the saved cart and funding after
+you reopen it. If you change the cart in CruzBuy, open the extension popup on
+the cart tab and say **"Refresh my cart"**. Ask **"Compare funding options"**
+to see the SSPR outcomes for each funding type using the same cart amounts.
+
 If an intake question is unclear, ask **"Explain this in simpler terms."** Qwen
 rephrases the question while preserving the original purchase request. **"I'm
 not sure"** explains where to find the missing information; the check can be

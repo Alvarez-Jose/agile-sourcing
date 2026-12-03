@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from backend.api.cart_routes import CartRequest, guide, reviewed_sources
 from backend.chat.models import ChatContext, SupplierDetails
 from backend.chat.explanations import explain_question
-from backend.chat.estimates import estimate_note, known_amount, provisional_guidance
+from backend.chat.estimates import estimate_note, funding_options, known_amount, provisional_guidance, sspr_threshold
 from backend.chat.conversation import conversation_mode, conversation_reply
 from rules import PurchaseRequest, RuleEngine
 from rules.answer_format import format_rule_answer, source_citations
@@ -43,6 +43,11 @@ PAPERWORK = re.compile(r'\b(?:forms?|paperwork|sspr|(?:need|required) to submit|
 BIDDING = re.compile(r'\b(?:competitive bid(?:ding|s)?|bidding|need to bid)\b', re.I)
 HYPOTHETICAL = re.compile(r'\b(?:what if|suppose|hypothetical|instead|if (?:i|we|the|this))\b', re.I)
 CART_SUMMARY = re.compile(r"\b(?:summari[sz]e (?:my |the |this )?cart|what(?:'s| is) in (?:my |the |this )?cart|(?:my |the |this )?cart (?:total|subtotal)|total (?:of|for) (?:my |the |this )?cart)\b", re.I)
+
+REFRESH_CART = re.compile(r'\b(?:refresh|reread|re-read|rescrape|re-scrape|read) (?:my |the |this )?cart\b', re.I)
+CART_PAPERWORK_FOLLOWUP = re.compile(
+    r'^\s*(?:what|which) (?:forms?|paperwork) (?:do|will) (?:i|we) need(?: to (?:fill out|submit))?[?.! ]*$', re.I)
+COMPARE_FUNDING = re.compile(r'^\s*(?:compare (?:the )?funding options|compare funding types)(?: for (?:my|this|the) cart)?[?.! ]*$', re.I)
 
 
 def _reply_funding(question):
@@ -105,7 +110,7 @@ def _history_question(question, history):
 
 
 def _read_cart(question, context=None):
-    if re.search(r'\b(?:refresh|reread|re-read|rescrape|re-scrape|read) (?:my |the |this )?cart\b', question, re.I):
+    if REFRESH_CART.search(question):
         question = 'Summarize my cart'
     result = {'answer': 'I will read your current CruzBuy cart.', 'sources': [], 'llm_called': False,
               'tool_request': {'name': 'read_cart', 'question': question}}
@@ -185,6 +190,9 @@ def answer_chat(question, context, history, ask, *, think=False):
     from backend.chat.dialogue import enabled, interpret_turn
     if context is None or not enabled():
         return _coordinate_chat(question, context, history, ask, think=think)
+    if (REFRESH_CART.search(question) or COMPARE_FUNDING.fullmatch(question)
+            or CART_PAPERWORK_FOLLOWUP.fullmatch(question)):
+        return _coordinate_chat(question, context, history, ask, think=think)
     if CART_SUMMARY.search(question):
         # Reading captured facts requires no inference or model fact updates.
         result = _coordinate_chat(question, context, history, ask, think=think)
@@ -217,14 +225,18 @@ def _coordinate_chat(question, context, history, ask, *, think=False):
     if context is None:
         if mode:
             return conversation_reply(question, history)
-        if _cart_question(question):
+        if _cart_question(question) or COMPARE_FUNDING.fullmatch(question):
             return _read_cart(question)
         resolved = _history_question(question, history)
         return ask(resolved, think=think)
-    if re.search(r'\b(?:refresh|reread|re-read|rescrape|re-scrape|read) (?:my |the |this )?cart\b', question, re.I):
+    if REFRESH_CART.search(question):
         return _read_cart(context.pending_question or context.last_question or 'Summarize my cart')
     context = context.model_copy(deep=True)
     groups = _groups(context)
+    if COMPARE_FUNDING.fullmatch(question):
+        if not context.independent_purchases:
+            return _response(context, 'First ask what paperwork you need and confirm whether these are standalone goods purchases. Then I can compare funding options.')
+        return _response(context, funding_options(groups), sources=reviewed_sources(), intent='cart_funding_options')
     if not context.purchase_question:
         candidates = [context.pending_question, context.last_question] + [turn.content for turn in reversed(history) if turn.role == 'user']
         context.purchase_question = next((text for text in candidates if text and _purchase_request(text)), None)
@@ -339,12 +351,11 @@ def _coordinate_chat(question, context, history, ask, *, think=False):
         context.pending_question = effective
     if _purchase_request(effective):
         context.purchase_question = effective
-    if not context.cart.reviewed:
-        return _read_cart(context.pending_question or effective, context)
     if CART_SUMMARY.search(effective):
         lines = [f'{item.supplier}: {item.description} — {item.quantity} × ${item.unit_price:,.2f} = ${item.line_total:,.2f}' for item in context.cart.items]
         total = f'${context.cart.total:,.2f}' if context.cart.total is not None else 'unknown'
-        return _response(context, '\n'.join(lines) + f'\nSubtotal: ${context.cart.subtotal:,.2f}. Displayed total: {total} USD. These are the captured cart estimates, not purchasing approval.')
+        prefix = 'Using the saved cart. Say “Refresh my cart” after editing it in CruzBuy.\n\n' if not context.cart.reviewed else ''
+        return _response(context, prefix + '\n'.join(lines) + f'\nSubtotal: ${context.cart.subtotal:,.2f}. Displayed total: {total} USD. These are the captured cart estimates, not purchasing approval.')
     if not context.independent_purchases:
         scope_question = ('Is this just a one-time purchase of physical items, rather than a service or part of a larger related purchase?' if len(groups) == 1 else
                           'Are these separate one-time goods purchases from each supplier, rather than services or parts of a larger related purchase?')
@@ -378,6 +389,7 @@ def _coordinate_chat(question, context, history, ask, *, think=False):
             results.append({'supplier': details.supplier, 'funding': details.funding,
                             'assessed_amount': result.get('assessed_amount'),
                             'known_assessed_amount': f'{amount:.2f}',
+                            'threshold': str(sspr_threshold(details)),
                             'provisional': bool(missing), 'missing_charges': missing,
                             'sspr_required': result.get('sspr_required_by_threshold'),
                             'forms': result['forms']})

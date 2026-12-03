@@ -42,7 +42,7 @@ def provisional_guidance(items, details, *, bidding=False):
     topic = 'competitive-bidding' if bidding else 'SSPR'
     basis = 'excluding tax' if details.funding == 'non_federal' else 'including any known tax'
     answer = (f'Based on the available cart information, the known assessable amount is ${amount:,.2f} ({basis}). '
-              f'{", ".join(missing).capitalize()} is not shown or not allocated to this supplier; it remains unknown, not zero.\n\n'
+              f'Missing estimates: {", ".join(missing)}. These amounts are unknown, not zero.\n\n'
               f'The {topic} threshold for this check is ${threshold:,.2f} [{2 if bidding else 1}]. ')
     if reached:
         answer += 'The known amount already reaches that threshold; additional non-negative charges cannot move it below the threshold.'
@@ -55,3 +55,26 @@ def provisional_guidance(items, details, *, bidding=False):
     return {'answer': answer, 'known_assessed_amount': f'{amount:.2f}', 'assessed_amount': None,
             'missing_charges': missing, 'provisional': True,
             'required_by_threshold': True if reached else None}
+
+
+def funding_options(groups):
+    lines = ['SSPR options for the saved cart [1]. Use the funding type on your award or department records.']
+    for items, details in groups:
+        lines.append(f'\n{details.supplier}')
+        for funding, label in (
+            ('federal_grant', 'Federal grant or cooperative agreement'),
+            ('federal_contract', 'Federal contract'),
+            ('non_federal', 'Non-federal funds'),
+        ):
+            scenario = details.model_copy(update={'funding': funding})
+            amount, missing = known_amount(items, scenario)
+            threshold = Decimal(sspr_threshold(scenario))
+            if amount >= threshold:
+                outcome = 'Prepare the SSPR form.'
+            elif missing:
+                outcome = f'The threshold is reached if remaining assessable charges total ${threshold - amount:,.2f} or more.'
+            else:
+                outcome = 'The confirmed estimate is below this SSPR threshold.'
+            lines.append(f'- {label} · ${amount:,.2f} in known costs · ${threshold:,.2f} threshold. {outcome}')
+    lines.append('\nFor mixed funding, ask Procurement to review the federal share and award terms. This comparison leaves your funding selection as entered.')
+    return '\n'.join(lines)

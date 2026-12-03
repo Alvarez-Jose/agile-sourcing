@@ -302,11 +302,30 @@ def test_related_orders_are_referred_for_review_in_chat(approved):
     approved.pipeline.assert_not_called()
 
 
-def test_reopened_cart_requests_fresh_read_and_preserves_original_question(approved):
-    purchase = context();purchase['cart']['reviewed'] = False
-    result = send(approved, purchase=purchase).json()
-    assert result['tool_request']['name'] == 'read_cart'
-    assert result['tool_request']['question'] == 'What forms do I need for this cart?'
+def test_reopened_cart_reuses_funding_for_paperwork_followup(approved):
+    purchase = context()
+    purchase['cart']['items'][0].update(unit_price='2274.18', line_total='2274.18')
+    purchase['cart'].update(reviewed=False, subtotal='2274.18', tax='221.73', shipping=None, handling=None, total='2495.91')
+    purchase['suppliers'][0].update(funding='federal_grant', tax='221.73', shipping=None, handling=None)
+    result = send(approved, 'What paperwork do I need to fill out?', purchase).json()
+    assert result['tool_request'] is None
+    assert result['chat_context']['cart']['reviewed'] is False
+    assert result['purchase_results'][0]['funding'] == 'federal_grant'
+    assert result['purchase_results'][0]['sspr_required'] is None
+    assert 'Using the saved cart' in result['summary']
+    assert '$2,495.91' in result['summary'] and '$47,504.09' in result['summary']
+    assert 'prepare the SSPR form' in result['summary']
+    approved.pipeline.assert_not_called()
+
+
+def test_compare_funding_options_keeps_saved_funding(approved):
+    purchase = context()
+    purchase['suppliers'][0]['funding'] = 'federal_grant'
+    result = send(approved, 'Compare funding options', purchase).json()
+    assert result['intent'] == 'cart_funding_options'
+    assert result['chat_context']['suppliers'][0]['funding'] == 'federal_grant'
+    assert 'Federal contract' in result['answer'] and 'Non-federal funds' in result['answer']
+    assert result['answer'].count('Prepare the SSPR form.') == 1
     approved.pipeline.assert_not_called()
 
 
