@@ -6,16 +6,16 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const {parseHTML} = require('linkedom');
 
-function fixture(transform = text => text, location = {hostname:'solutions.sciquest.com',pathname:'/apps/Router/SimpleCart'}) {
+function fixture(transform = text => text, location = {hostname:'solutions.sciquest.com',pathname:'/apps/Router/SimpleCart'}, browser = {}) {
   const html = transform(readFileSync(join(__dirname,'fixtures/cruzbuy-cart.html'),'utf8'));
   const {document} = parseHTML(html);
   const code = ts.transpileModule(readFileSync(join(__dirname,'../services/cart.ts'),'utf8'),{
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
   }).outputText;
   const module={exports:{}};
-  vm.runInNewContext(code,{module,exports:module.exports,document,location,
-    require:() => ({browser:{}})});
-  return module.exports.readCruzBuyCart;
+  vm.runInNewContext(code,{module,exports:module.exports,document,location,URL,
+    require:() => ({browser})});
+  return Object.assign(module.exports.readCruzBuyCart, {captureCart: module.exports.captureCart});
 }
 
 test('observed cart layout extracts item and tax but does not invent absent charges', () => {
@@ -35,6 +35,14 @@ test('observed cart layout extracts item and tax but does not invent absent char
 test('cart reader rejects unrelated hosts and pages', () => {
   assert.throws(fixture(x=>x,{hostname:'mail.google.com',pathname:'/apps/Router/SimpleCart'}),/Open the CruzBuy/);
   assert.throws(fixture(x=>x,{hostname:'solutions.sciquest.com',pathname:'/apps/Router/OtherPage'}),/Open the CruzBuy/);
+});
+
+test('cart capture explains how to switch tabs before injecting on an extension page', async () => {
+  const browser = {
+    tabs: {query: async () => [{id: 7, url: 'chrome-extension://example/home.html#/chat.html'}]},
+    scripting: {executeScript: () => assert.fail('Unexpected script injection')},
+  };
+  await assert.rejects(fixture(undefined, undefined, browser).captureCart(), /open the CruzBuy Simple Cart/);
 });
 
 test('changed selectors fail rather than silently omit cart lines', () => {

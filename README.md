@@ -135,6 +135,58 @@ place of `--index` to check setup without starting services.
 Optional model settings and troubleshooting: [auth/setup guide](docs/auth-setup.md).
 Changing the embedder requires rebuilding a matching index.
 
+### Chat with your CruzBuy cart
+
+Open CruzBuy's Simple Shopping Cart, then open **Start Chat** in the extension
+popup and ask **"What forms do I need for my cart?"** The assistant requests the
+read-only `read_cart` browser tool, captures the cart, and resumes your question.
+There is no checkbox or separate form to fill out. The optional **Use my CruzBuy
+cart** button starts the same flow with a cart summary.
+
+The assistant asks in chat whether supplier groups are independent goods
+purchases, which funding pays for each supplier, and the federal award type.
+Missing tax/shipping/handling does not block guidance: unknown
+charges stay unknown and results are provisional where they could change the
+threshold decision. Multiple-choice buttons beneath a question
+fill the message box; review or edit the reply, then press **Send**. Amounts are
+typed in chat when you want to add them (for example, **"handling is 200"**);
+reply `0` only after confirming no charge. A new estimate can change the updated
+total without rewriting the captured CruzBuy total. With multiple suppliers,
+name the supplier, for example **"Supplier name: handling is 200"**.
+Related orders, services, multi-year agreements and mixed funding need separate
+review. Paperwork guidance checks the
+reviewed SSPR form, not every possible form or purchasing exception. Other policy
+explanations use the existing RAG pipeline.
+
+The chat can answer paperwork follow-ups from the saved cart and funding after
+you reopen it. If you change the cart in CruzBuy, open the extension popup on
+the cart tab and say **"Refresh my cart"**. Ask **"Compare funding options"**
+to see the SSPR outcomes for each funding type using the same cart amounts.
+
+If an intake question is unclear, ask **"Explain this in simpler terms."** Qwen
+rephrases the question while preserving the original purchase request. **"I'm
+not sure"** explains where to find the missing information; the check can be
+paused without guessing. If Qwen is unavailable, a plain-language fallback is used.
+If you become unsure about funding after an answer, the earlier choice is marked
+unconfirmed. Confirming the funding again resumes the original purchase check.
+
+Answers show a short, plain-language version by default when available; expand
+**Full answer and conditions** for the original calculation and explanation.
+Follow-ups such as **"Sum that up"**, **"Make that easier to understand"** and
+**"Give me the full answer"** refer to the previous answer without restarting
+purchase intake. Rephrasing keeps the original answer and citations available;
+if the model is unavailable or changes protected details, it keeps the original.
+Form mentions link only to existing verified UC/UCSC source URLs. Currently the
+SSPR form has such a link; forms without a verified URL remain plain text.
+
+Ask **"Refresh my cart"** after changes in CruzBuy. Messages, draft input and
+purchase details are cached in browser-session memory, so closing the popup or
+navigating away does not lose the conversation. On reopening, the assistant
+re-reads the cart when needed; unchanged carts retain their funding details,
+while changed carts need fresh answers. Sign-out, **Clear conversation**,
+extension reload or ending the browser session clears the cache.
+The earlier standalone cart demo remains available at `/cart.html`.
+
 ## Testing
 
 Run these commands from the repository root after completing setup. Start with
@@ -147,7 +199,8 @@ separate so they do not run accidentally.
 | Backend, rules and evaluation helpers | `./test.sh backend` | Passed, failed, skipped and test pass rate. Firebase and model calls are simulated in integration tests. |
 | Authentication and sessions | `./test.sh auth` | Backend token/approval tests and frontend sign-in/session tests. No live Google login needed. |
 | Frontend | `./test.sh frontend` | Test counts, TypeScript check and extension build result. |
-| Cart paperwork helper | `./test.sh cart` | API/rule test counts plus eight synthetic cart scenarios. Needs the reviewed BUS-43 and SSPR PDFs. |
+| Cart guidance and chat context | `./test.sh cart` | Cart/chat API tests plus eight synthetic cart scenarios. Needs the reviewed BUS-43 and SSPR PDFs. |
+| Real-model chat conversations | `./test.sh chat` | Replays two synthetic cart conversations through Qwen and the API, with progress and state/routing checks. Needs Ollama and the reviewed BUS-43/SSPR PDFs. |
 | Running API health | `./test.sh health` | HTTP status and response time. Start `./run.sh` first. |
 | RAG answer quality | `./test.sh rag` | All 60 questions, corrected-key LLM-judged accuracy, partial/incorrect counts, latency and citation diagnostics. Needs Ollama, models and the policy index. |
 | Retrieval quality | `./test.sh retrieval` | Expected-document recall@1, recall@5 and candidate-pool recall over 60 questions. Needs the embedding/reranking models and policy index; no answer generation or running API needed. |
@@ -160,6 +213,15 @@ terminal, elapsed time keeps updating during each model call; ETA is an estimate
 RAG answers and grades are saved after each question so completed work survives
 interruption. Model logs and reports go to a new, ignored folder under
 `data/evaluation/`; the terminal prints its location.
+
+The chat replay saves every question, answer, model interpretation, cart state,
+timing and assertion in `conversations.json`, plus `summary.json`. Use
+`./test.sh chat --limit 1` for one conversation. It uses saved synthetic carts and
+a local approved-user test override; it does not test live scraping, Google login,
+or expert policy correctness. Review the saved wording as well as the checks.
+Qwen interprets conversational turns and rephrases checked guidance; existing rules
+still decide calculations and form requirements. Unsupported fact updates require
+clarification. If interpretation is unavailable, deterministic routing remains available.
 
 For a short trial before the full 60-question run:
 
