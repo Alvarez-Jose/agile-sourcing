@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from backend.auth.dependencies import require_approved_user
 from backend.auth.models import UserProfile
 from backend.api.citations import frontend_sources
+from backend.chat.models import ChatContext, ChatTurn
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -22,6 +23,8 @@ class AskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     question: str = Field(min_length=1, max_length=4000)
     think: bool = False
+    chat_context: ChatContext | None = None
+    history: list[ChatTurn] = Field(default_factory=list, max_length=8)
 
     @field_validator("question")
     @classmethod
@@ -44,6 +47,16 @@ class AskResponse(BaseModel):
     llm_called: bool = False
     grounding: dict | None = None
     elapsed_ms: int | None = None
+    chat_context: ChatContext | None = None
+    follow_up: dict | None = None
+    purchase_results: list[dict] = Field(default_factory=list)
+    tool_request: dict | None = None
+    summary: str | None = None
+    original_answer: str | None = None
+    inherit_sources: bool = False
+    form_links: list[dict] = Field(default_factory=list)
+    dialogue: dict | None = None
+    canonical_answer: str | None = None
 
 
 @router.get("/health")
@@ -59,9 +72,19 @@ def ask_endpoint(
     # Unauthorized requests are rejected before importing or running the pipeline.
     started = time.perf_counter()
     try:
-        from backend.rag.pipeline import ask
+        from backend.chat.coordinator import answer_chat
 
-        result = ask(req.question, think=req.think)
+        def ask(question, **options):
+            from backend.rag.pipeline import ask as pipeline_ask
+            return pipeline_ask(question, **options)
+
+        result = answer_chat(req.question, req.chat_context, req.history, ask, think=req.think)
+        from backend.chat.conversation import prepare_response
+        from backend.chat.forms import form_links
+        result = prepare_response(result)
+        from backend.chat.dialogue import narrate_result
+        result = narrate_result(result)
+        result['form_links'] = form_links('\n'.join(result.get(field) or '' for field in ('answer', 'summary', 'original_answer')))
     except ModuleNotFoundError as error:
         logger.exception("Assistant dependency is missing: %s", error.name)
         raise HTTPException(
