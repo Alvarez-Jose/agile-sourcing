@@ -118,7 +118,7 @@ def rag(args, output):
     import ollama
 
     output.mkdir(parents=True, exist_ok=True)
-    questions = json.loads((ROOT / "evaluation/results/benchmark_questions_corrected.json").read_text())["questions"][:args.limit]
+    questions = json.loads((ROOT / "evaluation/results/benchmark_questions_corrected.json").read_text(encoding="utf-8"))["questions"][:args.limit]
     log_path = output / "model.log"
     print(f"Results and model logs: {output}", flush=True)
     # Keep the heartbeat visible while verbose model loaders/retrieval log to disk.

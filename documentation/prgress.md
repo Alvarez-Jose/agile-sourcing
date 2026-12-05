@@ -116,6 +116,23 @@ python evaluation/metrics/score.py <results.json> --judge
 python evaluation/metrics/retrieval_recall.py                 # retrieval only, ~10 s, no LLM
 ```
 
+## December 5, 2026: dual-judge benchmark on the current 34-document corpus
+
+Fresh 60-question run on the current `uc_policies` index (34 documents, 3,216 chunks,
+including FAR Part 12). Answerer: qwen3:8b, thinking off, RERANK_TOP_K=8, public
+all-MiniLM-L6-v2 embedder + ms-marco-MiniLM-L-6-v2 cross-encoder. Corrected answer key.
+
+| Judge | Correct | Partial | Wrong | Accuracy |
+|-------|---------|---------|-------|----------|
+| **qwen3:32b** (primary) | **47** | **12** | **1** | **78.3%** |
+| qwen3:8b (secondary) | 54 | 5 | 1 | 90.0% |
+
+The 32B judge downgrades 7 answers from correct to partial versus the 8B judge
+(Q13, Q16, Q26, Q29, Q35, Q45, Q47). Q46 is wrong on both judges (FAR Part 12
+detail). These are LLM-judged scores against an LLM-generated, partly hand-corrected
+answer key, not expert-validated procurement accuracy. Single run; expect ±3 questions
+of run-to-run variation.
+
 ## Integration status (November 6, 2026)
 
 `develop` combines the authenticated extension and cart helper with the

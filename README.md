@@ -247,6 +247,25 @@ manual browser check, follow the [auth guide](docs/auth-setup.md) and
 `evaluation/` for experiments; historical measurements are in the
 [progress log](documentation/prgress.md).
 
+## Benchmark Results (December 5, 2026)
+
+60-question policy Q&A benchmark on the `uc_policies` index (34 documents, 3,216
+chunks, including FAR Part 12). Answerer: qwen3:8b, thinking off, RERANK_TOP_K=8,
+public all-MiniLM-L6-v2 embedder, ms-marco-MiniLM-L-6-v2 cross-encoder reranker,
+corrected answer key.
+
+| Judge model | Correct | Partial | Wrong | Accuracy |
+|-------------|---------|---------|-------|----------|
+| **qwen3:32b** (primary) | **47** | **12** | **1** | **78.3%** |
+| qwen3:8b (secondary) | 54 | 5 | 1 | 90.0% |
+
+The 32B judge is stricter: it downgrades 7 answers from correct to partial versus
+the 8B judge (Q13, Q16, Q26, Q29, Q35, Q45, Q47). Q46 is wrong on both judges.
+These are LLM-judged scores against an LLM-generated, partly hand-corrected answer
+key, not expert-validated procurement accuracy. Single run; expect ±3 questions of
+run-to-run variation. Historical measurements and model comparisons are in the
+[progress log](documentation/prgress.md).
+
 ## Key Rules the System Enforces
 
 | Rule | Threshold | Source |

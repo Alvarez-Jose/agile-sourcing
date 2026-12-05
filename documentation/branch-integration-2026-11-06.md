@@ -103,6 +103,31 @@ Historical README tables remain upstream measurements. Raw evidence, grade label
 corrected-key results, per-question review notes and metadata are local under
 `data/evaluation/develop_2026-11-06_*` and remain ignored by Git.
 
+### 32B re-grade (December 5, 2026)
+
+The original 2026-11-06 answer files (`data/evaluation/develop_2026-11-06_*`) were
+gitignored and not preserved. A fresh 60-question run was performed on the current
+`uc_policies` index (34 documents, 3,216 chunks, including FAR Part 12) with the
+same pipeline settings: qwen3:8b answerer, thinking off, RERANK_TOP_K=8, public
+all-MiniLM-L6-v2 embedder, ms-marco-MiniLM-L-6-v2 cross-encoder. The same answers
+were graded by both qwen3:8b and qwen3:32b judges against the corrected answer key.
+
+| Judge model | Correct | Partial | Wrong | Accuracy |
+|-------------|---------|---------|-------|----------|
+| **qwen3:32b** (primary) | **47** | **12** | **1** | **78.3%** |
+| qwen3:8b (secondary) | 54 | 5 | 1 | 90.0% |
+
+The 32B judge downgrades 7 answers from correct to partial versus the 8B judge:
+Q13, Q16, Q26, Q29, Q35, Q45, Q47. Q46 is wrong on both judges (FAR Part 12
+detail). This confirms the documented pattern: the 8B judge passes about 7–9
+answers the 32B judge calls partial.
+
+This is not a re-grade of the original November 6 answers — it is a fresh run on
+a slightly different index (3,216 vs. 3,698 chunks; FAR Part 12 now included).
+These are LLM-judged scores against an LLM-generated, partly hand-corrected answer
+key, not expert-validated procurement accuracy. Single run; expect ±3 questions of
+run-to-run variation.
+
 ### Git state and user constraints
 
 The integration merge on `develop` is `df5d3a2`. The final follow-up commit command
